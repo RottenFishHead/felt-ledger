@@ -12,6 +12,7 @@ from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
 from django.core.files.storage import FileSystemStorage
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils.timezone import localdate
 from pokertracker.storage import R2MediaStorage
@@ -99,6 +100,12 @@ class BackupTests(TestCase):
     def test_without_r2_it_does_nothing(self):
         with mock.patch("resell.management.commands.backup_db.backup_storage", return_value=None):
             self.assertIn("isn't set up", self.backup())
+
+    def test_sqlite_backup_command_rejects_postgres(self):
+        with mock.patch("resell.management.commands.backup_db.settings.DATABASES",
+                        {"default": {"ENGINE": "django.db.backends.postgresql"}}):
+            with self.assertRaisesMessage(CommandError, "only supports SQLite"):
+                self.backup()
 
     def test_old_backups_are_thinned_out(self):
         now = datetime(2026, 10, 26, 12, tzinfo=timezone.utc)

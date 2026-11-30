@@ -28,6 +28,8 @@ class Command(BaseCommand):
                             help="Skip if the last backup is newer than this.")
 
     def handle(self, *args, if_changed, min_minutes, **options):
+        if settings.DATABASES["default"]["ENGINE"] != "django.db.backends.sqlite3":
+            raise CommandError("backup_db only supports SQLite; use the database provider's backup service.")
         storage = backup_storage()
         if storage is None:
             self.stdout.write("R2 isn't set up (no keys), so there's nowhere to back up to. Skipping.")

@@ -6,6 +6,7 @@ A SKU is "{location}-{item_number}" and is fixed once the item is saved, even if
 """
 import re
 from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 from .models import InventorySettings, Item
 
@@ -112,8 +113,9 @@ def save_new_item(item, requested_location):
     If the requested slot was taken meanwhile (or none was asked for) the lowest open slot is used instead.
     Returns the location used. The caller compares it with what was asked for to tell the user.
     """
-    with transaction.atomic():  # SQLite takes the write lock here (transaction_mode IMMEDIATE)
-        config = InventorySettings.load()
+    config = InventorySettings.load()
+    with transaction.atomic():
+        InventorySettings.objects.filter(pk=config.pk).update(next_item_number=F("next_item_number"))
         config = InventorySettings.objects.select_for_update().get(pk=config.pk)
         occupied = occupied_slots()
         location = normalize(requested_location) if requested_location else ""

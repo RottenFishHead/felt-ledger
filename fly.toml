@@ -12,8 +12,7 @@ console_command = "/code/manage.py shell"
   R2_ENDPOINT_URL = "https://4b461b1a1df6add31d92a288e6a545eb.r2.cloudflarestorage.com"
   R2_BUCKET = "journal-media"
 
-# SQLite database (and uploaded photos/receipts until R2 is set up) live on this volume and survive deploys.
-# Keep exactly ONE machine: a second machine would get its own volume and its own separate database.
+# Local media and the SQLite fallback live on this volume; production uses the Managed Postgres cluster.
 [mounts]
   source = "felt_data"
   destination = "/data"
@@ -23,7 +22,7 @@ console_command = "/code/manage.py shell"
   force_https = true
   auto_stop_machines = "stop"
   auto_start_machines = true
-  min_machines_running = 0
+  min_machines_running = 1  # keep the app warm so the first page load is fast
   processes = ["app"]
 
 [[vm]]

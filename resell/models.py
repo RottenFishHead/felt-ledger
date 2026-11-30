@@ -307,10 +307,15 @@ class InventorySettings(models.Model):
     @classmethod
     def load(cls):
         settings_row = cls.objects.filter(pk=1).first()
+        highest = Item.objects.aggregate(highest=models.Max("item_number"))["highest"]
+        next_item_number = max(cls.FIRST_ITEM_NUMBER, (highest or 0) + 1)
         if settings_row is None:  # always row 1, so two pages opening at once can't make a second copy
-            highest = Item.objects.aggregate(highest=models.Max("item_number"))["highest"]
             settings_row, _ = cls.objects.get_or_create(
-                pk=1, defaults={"next_item_number": max(cls.FIRST_ITEM_NUMBER, (highest or 0) + 1)})
+                pk=1, defaults={"next_item_number": next_item_number})
+        elif settings_row.next_item_number < next_item_number:
+            cls.objects.filter(pk=settings_row.pk, next_item_number__lt=next_item_number).update(
+                next_item_number=next_item_number)
+            settings_row.refresh_from_db(fields=["next_item_number"])
         return settings_row
 
     def clean(self):

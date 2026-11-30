@@ -4,7 +4,7 @@ A responsive poker session journal built with Django class-based views, SQLite, 
 
 ## Run it
 
-Requires Python 3.10+.
+Requires Python 3.12+.
 
 ```bash
 python -m venv .venv
@@ -48,27 +48,30 @@ For this MVP, `buy_in` is the total amount invested (including rebuys) and `cash
 
 ## Deployment (Fly.io)
 
-The repo includes `Dockerfile`, `start.sh` and `fly.toml`. The app runs one machine with a volume mounted at `/data` that holds the SQLite database and uploaded photos/receipts. `start.sh` runs `migrate` on that machine at every boot, then starts gunicorn. WhiteNoise serves static files; uploads are served only to signed-in users.
+The repo includes `Dockerfile`, `start.sh` and `fly.toml`. In production, the app uses Fly Managed Postgres through the `DATABASE_URL` secret; SQLite remains the zero-configuration local-development database. The `/data` volume stores local media when R2 is not configured. `start.sh` runs `migrate` at startup, then starts gunicorn. WhiteNoise serves static files; uploads are served only to signed-in users.
 
 First deploy:
 
 ```bash
 fly launch --copy-config --no-deploy --name <your-app-name>   # creates the app, keeps this fly.toml
 fly secrets set DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(50))')"
-fly deploy --ha=false                                           # one machine = one database
+fly mpg create --plan Basic --name felt-ledger-db --region lax  # Managed Postgres; see Fly pricing
+fly deploy --ha=false                                           # deploy PostgreSQL-capable app code first
+fly mpg attach <cluster-id> -a felt-ledger                      # sets DATABASE_URL as a Fly secret and restarts app
 fly ssh console -C "python manage.py createsuperuser"
 ```
 
-Later deploys: `fly deploy`. Keep the app at one machine (`fly scale count 1`); each extra machine would get its own volume and a separate database. Fly snapshots volumes daily; for an on-demand backup run `fly ssh sftp get /data/db.sqlite3`.
+Later deploys: `fly deploy`. The dedicated Basic cluster keeps the database separate from other apps, encrypts connections and data at rest, and provides automatic backups retained for 10 days with point-in-time restore. See [Fly Managed Postgres pricing and backup plans](https://docs.fly.io/postgres/). `fly mpg attach` stores the connection URL as a Fly secret; don't paste it into source files or logs.
 
-### Photos and backups in Cloudflare R2
+When switching an existing app, attaching PostgreSQL starts with an empty database. The former `/data/db.sqlite3` is left on the volume and is not imported or deleted.
 
-`fly.toml` names the R2 endpoint and bucket. Once the keys are set, new photos are stored in R2 under `resell-images/<upload date>/<SKU>_<name>.jpg` and receipts under `resell-images/receipts/<upload date>/` (still served only to signed-in resell users, through `/media/`), and the database is backed up to `resell-backups/` within an hour of any change. Backups are kept for 2 days, then one per day for 90 days. Without the keys, everything stays on the volume.
+### Photos in Cloudflare R2
+
+`fly.toml` names the R2 endpoint and bucket. Once the keys are set, new photos are stored in R2 under `resell-images/<upload date>/<SKU>_<name>.jpg` and receipts under `resell-images/receipts/<upload date>/` (still served only to signed-in resell users, through `/media/`). Fly Managed Postgres handles production database backups. The `backup_db` management command and R2 database backups are only for SQLite deployments.
 
 ```bash
 fly secrets set R2_ACCESS_KEY_ID=… R2_SECRET_ACCESS_KEY=…     # an R2 API token with read & write on the bucket
 fly ssh console -C "python manage.py copy_media_to_r2"         # once: copy existing photos/receipts to R2
-fly ssh console -C "python manage.py backup_db"                 # a backup right now
 ```
 
-To restore: download a `db-….sqlite3.gz` from the bucket in the Cloudflare dashboard and `gunzip` it. Upload it next to the live database with `fly ssh sftp shell` (`put db.sqlite3 /data/restore.sqlite3`), swap it in with `fly ssh console -C "mv /data/restore.sqlite3 /data/db.sqlite3"`, then `fly apps restart`.
+For PostgreSQL backup restores, use `fly mpg restore` or the Fly dashboard's Managed Postgres restore controls.

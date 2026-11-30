@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+import dj_database_url
 BASE_DIR = Path(__file__).resolve().parent.parent
 # Debug pages show code and settings, so they're never on at Fly, even if DJANGO_DEBUG goes missing from fly.toml.
 DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1" and not os.environ.get("FLY_APP_NAME")
@@ -11,7 +12,7 @@ CSRF_TRUSTED_ORIGINS = [o for o in os.environ.get("DJANGO_CSRF_TRUSTED_ORIGINS",
 if os.environ.get("FLY_APP_NAME"):  # set automatically on Fly machines
     ALLOWED_HOSTS.append(f"{os.environ['FLY_APP_NAME']}.fly.dev")
     CSRF_TRUSTED_ORIGINS.append(f"https://{os.environ['FLY_APP_NAME']}.fly.dev")
-# Persistent data (SQLite database + uploads). On Fly this is the mounted volume, e.g. /data.
+# Persistent local files (SQLite fallback and uploads). On Fly, local data lives on the mounted volume.
 DATA_DIR = Path(os.environ.get("DJANGO_DATA_DIR", BASE_DIR))
 INSTALLED_APPS = [
     "django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes",
@@ -42,12 +43,18 @@ TEMPLATES = [{
     ]},
 }]
 WSGI_APPLICATION = "pokertracker.wsgi.application"
-DATABASES = {"default": {
-    "ENGINE": "django.db.backends.sqlite3",
-    "NAME": DATA_DIR / "db.sqlite3",
-    # Two gunicorn workers share one SQLite file: wait for locks instead of failing, and take write locks up front.
-    "OPTIONS": {"timeout": 20, "transaction_mode": "IMMEDIATE"},
-}}
+DATABASE_URL = os.environ.get("DATABASE_URL")
+if DATABASE_URL:
+    DATABASES = {"default": dj_database_url.parse(
+        DATABASE_URL, conn_max_age=600, conn_health_checks=True
+    )}
+else:
+    DATABASES = {"default": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": DATA_DIR / "db.sqlite3",
+        # Both gunicorn workers share one SQLite file; wait for lock contention instead of failing immediately.
+        "OPTIONS": {"timeout": 20},
+    }}
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
