@@ -43,7 +43,7 @@ img,svg{max-width:100%}
 .sidebar{position:sticky;top:0;z-index:10;background:var(--bg);border-bottom:1px solid var(--border);padding:12px var(--gutter)}
 .brand{display:inline-flex;align-items:center;gap:8px;font:800 18px var(--heading);letter-spacing:-.5px;white-space:nowrap}
 .brand>span:last-child{color:var(--primary)}
-.brand-icon{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:var(--radius-btn);background:var(--primary);color:#fff;font-size:20px}
+.brand-icon{display:block;flex:0 0 32px;width:32px;height:32px;border-radius:var(--radius-btn)}
 .nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-top:12px}
 .nav a{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:4px 8px;border-radius:var(--radius-btn);color:var(--muted);font-size:14px;font-weight:600;white-space:nowrap}
 .nav a span:first-child{font-size:16px;line-height:1}
