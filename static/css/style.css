@@ -148,6 +148,8 @@ img,svg{max-width:100%}
 .featured-session-head p{margin:0}
 .featured-session-details{display:flex;flex-wrap:wrap;gap:8px 24px;color:var(--muted)}
 .featured-session-actions{display:flex;flex-wrap:wrap;gap:8px}
+.edit-session-compact{min-height:36px;padding:4px 10px;font-size:13px}
+.archive-all-link{display:inline-flex;align-items:center;min-height:44px;margin-top:4px}
 
 /* Tables (stacked rows on mobile) */
 table{width:100%;border-collapse:collapse;text-align:left}

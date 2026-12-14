@@ -63,6 +63,10 @@ class PokerSession(models.Model):
             secs += max(0, int((timezone.now() - self.resumed_at).total_seconds()))
         return secs
 
+    @property
+    def elapsed_hours(self):
+        return Decimal(self.elapsed_seconds) / Decimal("3600")
+
     def clean(self):
         if self.buy_in is not None and self.buy_in < 0:
             raise ValidationError({"buy_in": "Buy-in must be zero or greater."})

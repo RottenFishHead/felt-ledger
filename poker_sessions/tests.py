@@ -166,6 +166,9 @@ class PokerSessionTests(TestCase):
         dashboard = self.client.get(reverse("dashboard"))
         self.assertContains(dashboard, f'href="{edit_url}"')
         self.assertContains(dashboard, f'aria-label="Edit session #{session.pk}"')
+        self.assertContains(dashboard, ">Edit<")
+        self.assertContains(dashboard, "HOURS PLAYED")
+        self.assertContains(dashboard, "All sessions")
 
         session_list = self.client.get(reverse("session-list"))
         self.assertContains(session_list, f'href="{edit_url}"')
@@ -184,6 +187,7 @@ class PokerSessionTests(TestCase):
         older_this_month = PokerSession.objects.create(
             user=self.user, status=PokerSession.FINISHED, buy_in=100, cash_out=100,
             started_at=month_start + timedelta(hours=1), ended_at=month_start + timedelta(hours=2),
+            accumulated_seconds=5400,
         )
         previous_month = PokerSession.objects.create(
             user=self.user, status=PokerSession.FINISHED, buy_in=100, cash_out=100,
@@ -204,6 +208,9 @@ class PokerSessionTests(TestCase):
         self.assertNotIn(previous_month, response.context["monthly_sessions"])
         self.assertContains(response, "CURRENT SESSION")
         self.assertContains(response, "Sessions this month")
+        self.assertContains(response, "HOURS PLAYED")
+        self.assertContains(response, "1.50")
+        self.assertContains(response, "+$25.00")
 
     def test_dashboard_features_latest_session_when_no_session_is_active(self):
         older = PokerSession.objects.create(
