@@ -40,9 +40,11 @@ def completed_session_stats(sessions):
     losses = totals["losses"] or 0
     profit = (totals["total_out"] or Decimal("0")) - (totals["total_in"] or Decimal("0"))
     total_seconds = totals["total_seconds"] or 0
+    total_hours = Decimal(total_seconds) / Decimal("3600")
     hourly_rate = hourly_rate_for(profit, total_seconds)
     return {
         "profit": profit,
+        "total_hours": total_hours,
         "hourly_rate": hourly_rate,
         "wins": wins,
         "losses": losses,
@@ -69,6 +71,14 @@ class DashboardView(LoginRequiredMixin, TemplateView):
             total_out=Sum("cash_out"),
         )
         overall_stats = completed_session_stats(finished)
+        active = qs.filter(status__in=[PokerSession.RUNNING, PokerSession.PAUSED]).first()
+        featured_session = active or qs.first()
+        monthly_sessions = qs.filter(
+            started_at__year=current_month.year,
+            started_at__month=current_month.month,
+        )
+        if featured_session:
+            monthly_sessions = monthly_sessions.exclude(pk=featured_session.pk)
         ctx.update(
             profit=overall_stats["profit"],
             hourly_rate=overall_stats["hourly_rate"],
@@ -77,8 +87,9 @@ class DashboardView(LoginRequiredMixin, TemplateView):
             completed_count=overall_stats["completed_count"],
             won_this_month=(monthly_totals["total_out"] or Decimal("0"))
             - (monthly_totals["total_in"] or Decimal("0")),
-            active=qs.filter(status__in=[PokerSession.RUNNING, PokerSession.PAUSED]).first(),
-            recent=qs[:7],
+            active=active,
+            featured_session=featured_session,
+            monthly_sessions=monthly_sessions,
         )
         cumulative = Decimal("0")
         points = []

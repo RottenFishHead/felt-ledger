@@ -19,8 +19,12 @@
 <div class="split-visual monthly-total"><div class="split-inner"><strong class="{% if won_this_month < 0 %}loss{% endif %}">${{ won_this_month|floatformat:2 }}</strong><span>NET THIS MONTH</span></div></div>
 <div class="legend"><span><i class="key gain-key"></i> Wins <strong>{{ wins }}</strong></span><span><i class="key loss-key"></i> Losses <strong>{{ losses }}</strong></span></div>
 </section></div>
-{% if active %}<div class="live-strip"><div><span class="live-dot"></span><strong>{% if active.status == "running" %}SESSION IN PROGRESS{% else %}SESSION PAUSED{% endif %}</strong><span class="muted">Session #{{ active.pk }}</span></div><a href="{{ active.get_absolute_url }}">Go to live timer →</a></div>{% endif %}
-<section class="panel recent"><div class="panel-head"><div><div class="eyebrow">THE LOGBOOK</div><h2>Recent sessions</h2></div><a class="link" href="{% url 'session-list' %}">View all sessions ↗</a></div>
-{% include "sessions/_table.html" with sessions=recent %}
+{% if featured_session %}<article class="panel featured-session">
+<div class="featured-session-head"><div><div class="eyebrow">{% if featured_session.status == "finished" %}LATEST SESSION{% else %}CURRENT SESSION{% endif %}</div><h2><a href="{{ featured_session.get_absolute_url }}">Session #{{ featured_session.pk }}</a></h2><p class="muted">{{ featured_session.game }}{% if featured_session.stakes %} · {{ featured_session.stakes }}{% endif %}</p></div><span class="status status-{{ featured_session.status }}">{{ featured_session.get_status_display }}</span></div>
+<div class="featured-session-details"><span>{{ featured_session.started_at|date:"M j, Y" }}</span>{% if featured_session.location %}<span>{{ featured_session.location.name }}</span>{% endif %}{% if featured_session.profit is not None %}<span>Net result: <strong class="{% if featured_session.profit > 0 %}gain{% elif featured_session.profit < 0 %}loss{% endif %}">{% if featured_session.profit > 0 %}+{% endif %}${{ featured_session.profit|floatformat:2 }}</strong></span>{% endif %}</div>
+<div class="featured-session-actions"><a class="btn btn-secondary btn-sm" href="{{ featured_session.get_absolute_url }}">{% if featured_session.status == "finished" %}View session{% else %}Open current session{% endif %} →</a><a class="btn btn-muted btn-sm" href="{% url 'session-update' featured_session.pk %}" aria-label="Edit session #{{ featured_session.pk }}">Edit session</a></div>
+</article>{% endif %}
+<section class="panel recent home-recent session-logbook"><div class="panel-head"><div><div class="eyebrow">THE LOGBOOK</div><h2>Sessions this month</h2></div><a class="link" href="{% url 'session-list' %}">View all sessions ↗</a></div>
+{% include "sessions/_table.html" with sessions=monthly_sessions empty_message="No other sessions this month." %}
 </section>
 {% endblock %}

@@ -170,6 +170,54 @@ class PokerSessionTests(TestCase):
         session_list = self.client.get(reverse("session-list"))
         self.assertContains(session_list, f'href="{edit_url}"')
 
+    def test_dashboard_features_active_session_and_lists_other_current_month_sessions(self):
+        now = timezone.localtime()
+        month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        latest_finished = PokerSession.objects.create(
+            user=self.user, status=PokerSession.FINISHED, buy_in=100, cash_out=125,
+            started_at=now, ended_at=now,
+        )
+        active = PokerSession.objects.create(
+            user=self.user, status=PokerSession.RUNNING,
+            started_at=now - timedelta(days=2), resumed_at=now - timedelta(hours=1),
+        )
+        older_this_month = PokerSession.objects.create(
+            user=self.user, status=PokerSession.FINISHED, buy_in=100, cash_out=100,
+            started_at=month_start + timedelta(hours=1), ended_at=month_start + timedelta(hours=2),
+        )
+        previous_month = PokerSession.objects.create(
+            user=self.user, status=PokerSession.FINISHED, buy_in=100, cash_out=100,
+            started_at=month_start - timedelta(hours=1), ended_at=month_start,
+        )
+        PokerSession.objects.create(
+            user=self.other, status=PokerSession.FINISHED, buy_in=100, cash_out=100,
+            started_at=now, ended_at=now,
+        )
+
+        response = self.client.get(reverse("dashboard"))
+        self.assertEqual(response.context["featured_session"], active)
+        self.assertCountEqual(
+            list(response.context["monthly_sessions"]),
+            [latest_finished, older_this_month],
+        )
+        self.assertNotIn(active, response.context["monthly_sessions"])
+        self.assertNotIn(previous_month, response.context["monthly_sessions"])
+        self.assertContains(response, "CURRENT SESSION")
+        self.assertContains(response, "Sessions this month")
+
+    def test_dashboard_features_latest_session_when_no_session_is_active(self):
+        older = PokerSession.objects.create(
+            user=self.user, status=PokerSession.FINISHED, started_at=timezone.now() - timedelta(days=2),
+        )
+        latest = PokerSession.objects.create(
+            user=self.user, status=PokerSession.FINISHED, started_at=timezone.now(),
+        )
+        response = self.client.get(reverse("dashboard"))
+        self.assertEqual(response.context["featured_session"], latest)
+        self.assertIn(older, response.context["monthly_sessions"])
+        self.assertNotIn(latest, response.context["monthly_sessions"])
+        self.assertContains(response, "LATEST SESSION")
+
     def test_session_logbook_shows_overall_win_rate_and_hourly_rate(self):
         for index in range(21):
             buy_in = 100
@@ -194,10 +242,15 @@ class PokerSessionTests(TestCase):
         response = self.client.get(reverse("session-list"))
         self.assertEqual(response.context["paginator"].count, 21)
         self.assertEqual(response.context["profit"], Decimal("60"))
+        self.assertEqual(response.context["total_hours"], Decimal("21"))
         self.assertEqual(response.context["hourly_rate"], Decimal("2.86"))
-        self.assertContains(response, "AMOUNT WON/LOST OVERALL")
+        self.assertContains(response, "Net profit/loss")
         self.assertNotContains(response, "OVERALL WIN RATE")
+        self.assertContains(response, "Total hours played")
+        self.assertContains(response, "Earnings per hour")
+        self.assertContains(response, 'class="logbook-results"')
         self.assertContains(response, "+$60.00")
+        self.assertContains(response, "21.00")
         self.assertContains(response, "$2.86")
 
     def test_month_statistics_filter_sessions_by_selected_month(self):
