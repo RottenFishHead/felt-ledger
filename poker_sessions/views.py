@@ -142,7 +142,7 @@ class SessionStatisticsView(LoginRequiredMixin, TemplateView):
                 else:
                     results = sessions.filter(started_at__year=int(selected))
         else:
-            choices = list(PokerSession.STAKES_CHOICES)
+            choices = sorted(PokerSession.STAKES_CHOICES, key=lambda choice: choice[1].casefold())
             selection_label = "Stakes"
             if selected:
                 valid_stakes = {value for value, _ in choices}

@@ -1,4 +1,6 @@
+from decimal import Decimal, ROUND_HALF_UP
 from django import forms
+from django.db.models.functions import Lower
 from .models import Location, PokerSession
 
 
@@ -27,6 +29,13 @@ class SessionForm(forms.ModelForm):
             "notes": forms.Textarea(attrs={"rows": 3}),
         }
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name in ("game", "stakes"):
+            field = self.fields[name]
+            field.choices = sorted(field.choices, key=lambda choice: str(choice[1]).casefold())
+        self.fields["location"].queryset = self.fields["location"].queryset.order_by(Lower("name"), "pk")
+
     def clean(self):
         cleaned = super().clean()
         new_name = cleaned.get("new_location_name", "").strip()
@@ -42,11 +51,14 @@ class SessionForm(forms.ModelForm):
 
 
 class SessionEditForm(SessionForm):
-    time_played = forms.CharField(
+    time_played = forms.DecimalField(
         required=False,
         label="Time played",
-        help_text="Correct the elapsed time in hours:minutes:seconds.",
-        widget=forms.TextInput(attrs={"placeholder": "HH:MM:SS", "inputmode": "numeric"}),
+        help_text="Enter decimal hours; for example, 6.5 is 6 hours 30 minutes.",
+        max_digits=12,
+        decimal_places=4,
+        min_value=Decimal("0"),
+        widget=forms.NumberInput(attrs={"placeholder": "6.5", "step": "0.0001"}),
     )
 
     class Meta:
@@ -57,29 +69,17 @@ class SessionEditForm(SessionForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         if self.instance and self.instance.pk and not self.is_bound:
-            total_seconds = self.instance.elapsed_seconds
-            hours, remainder = divmod(total_seconds, 3600)
-            minutes, seconds = divmod(remainder, 60)
-            self.initial["time_played"] = f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+            total_minutes = self.instance.elapsed_seconds // 60
+            self.initial["time_played"] = (
+                Decimal(total_minutes) / Decimal("60")
+            ).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP).normalize()
 
     def clean_time_played(self):
-        value = self.cleaned_data["time_played"].strip()
-        if not value:
+        value = self.cleaned_data["time_played"]
+        if value is None:
             return None
-        parts = value.split(":")
-        if (
-            len(parts) != 3
-            or not parts[0].isdigit()
-            or len(parts[1]) != 2
-            or len(parts[2]) != 2
-            or not parts[1].isdigit()
-            or not parts[2].isdigit()
-            or int(parts[1]) > 59
-            or int(parts[2]) > 59
-        ):
-            raise forms.ValidationError("Enter time as hours:minutes:seconds, for example 02:15:30.")
-        hours, minutes, seconds = map(int, parts)
-        return hours * 3600 + minutes * 60 + seconds
+        total_minutes = int((value * 60).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+        return total_minutes * 60
 
     def clean(self):
         cleaned = super().clean()

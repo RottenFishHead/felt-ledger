@@ -5,6 +5,7 @@ from django.urls import reverse
 from django.utils import timezone
 from datetime import timedelta
 from pokertracker.addresses import split_address
+from .forms import SessionForm
 from .models import Location, PokerSession
 
 class PokerSessionTests(TestCase):
@@ -49,13 +50,13 @@ class PokerSessionTests(TestCase):
         response = self.client.post(reverse("session-update", args=[session.pk]), {
             "game": "No-Limit Hold'em", "buy_in": "0.00",
             "stakes": "$2/$5", "location": "", "notes": "", "cash_out": "",
-            "time_played": "01:23:45",
+            "time_played": "6.5",
         })
         self.assertEqual(response.status_code, 302)
         session.refresh_from_db()
-        self.assertEqual(session.accumulated_seconds, 5025)
+        self.assertEqual(session.accumulated_seconds, 23400)
         self.assertGreaterEqual(session.resumed_at, timezone.now() - timedelta(seconds=5))
-        self.assertLessEqual(session.elapsed_seconds, 5030)
+        self.assertLessEqual(session.elapsed_seconds, 23405)
 
     def test_edit_paused_session_time(self):
         session = PokerSession.objects.create(
@@ -67,19 +68,31 @@ class PokerSessionTests(TestCase):
         response = self.client.post(reverse("session-update", args=[session.pk]), {
             "game": "No-Limit Hold'em", "buy_in": "0.00",
             "stakes": "$2/$5", "location": "", "notes": "", "cash_out": "",
-            "time_played": "02:00:00",
+            "time_played": "2.0",
         })
         self.assertEqual(response.status_code, 302)
         session.refresh_from_db()
         self.assertEqual(session.elapsed_seconds, 7200)
         self.assertIsNone(session.resumed_at)
 
-    def test_edit_session_rejects_invalid_time_format(self):
+    def test_edit_session_time_input_shows_decimal_hours_without_seconds(self):
+        session = PokerSession.objects.create(
+            user=self.user,
+            status=PokerSession.PAUSED,
+            accumulated_seconds=23445,
+            resumed_at=None,
+        )
+        response = self.client.get(reverse("session-update", args=[session.pk]))
+        self.assertContains(response, 'name="time_played"')
+        self.assertContains(response, 'value="6.5"')
+        self.assertContains(response, "6.5 is 6 hours 30 minutes")
+
+    def test_edit_session_rejects_invalid_time(self):
         session = PokerSession.objects.create(user=self.user, accumulated_seconds=120)
         response = self.client.post(reverse("session-update", args=[session.pk]), {
             "game": "No-Limit Hold'em", "buy_in": "0.00",
             "stakes": "$2/$5", "location": "", "notes": "", "cash_out": "",
-            "time_played": "01:75:00",
+            "time_played": "not a number",
         })
         self.assertEqual(response.status_code, 200)
         session.refresh_from_db()
@@ -128,6 +141,23 @@ class PokerSessionTests(TestCase):
         })
         self.assertEqual(response.status_code, 302)
         self.assertEqual(PokerSession.objects.get(user=self.user).location, second_location)
+
+    def test_session_dropdown_options_are_alphabetical(self):
+        Location.objects.create(name="zebra")
+        Location.objects.create(name="Alpha")
+        Location.objects.create(name="beta")
+        form = SessionForm()
+
+        for field_name in ("game", "stakes"):
+            labels = [label for value, label in form.fields[field_name].choices if value]
+            self.assertEqual(labels, sorted(labels, key=str.casefold))
+        locations = list(form.fields["location"].queryset.values_list("name", flat=True))
+        self.assertEqual(locations, ["Alpha", "beta", "zebra"])
+
+    def test_stakes_statistics_dropdown_is_alphabetical(self):
+        response = self.client.get(reverse("statistics-limit"))
+        labels = [label for _, label in response.context["selection_choices"]]
+        self.assertEqual(labels, sorted(labels, key=str.casefold))
 
     def test_dashboard_and_session_list_include_session_edit_links(self):
         session = PokerSession.objects.create(user=self.user)
