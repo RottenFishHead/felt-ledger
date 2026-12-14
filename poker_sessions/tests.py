@@ -168,6 +168,7 @@ class PokerSessionTests(TestCase):
         self.assertContains(dashboard, f'aria-label="Edit session #{session.pk}"')
         self.assertContains(dashboard, ">Edit<")
         self.assertContains(dashboard, "HOURS PLAYED")
+        self.assertContains(dashboard, 'class="btn btn-muted btn-sm archive-all-link"')
         self.assertContains(dashboard, "All sessions")
 
         session_list = self.client.get(reverse("session-list"))
@@ -209,6 +210,8 @@ class PokerSessionTests(TestCase):
         self.assertContains(response, "CURRENT SESSION")
         self.assertContains(response, "Sessions this month")
         self.assertContains(response, "HOURS PLAYED")
+        self.assertContains(response, 'data-label="Date"')
+        self.assertContains(response, 'data-label="Profit / loss"')
         self.assertContains(response, "1.50")
         self.assertContains(response, "+$25.00")
 
